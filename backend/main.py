@@ -135,8 +135,8 @@ def get_chargers(at: datetime) -> list[dict]:
     return sorted(result, key=lambda item: item["charger_id"])
 
 
-def get_session_data(session_id: str) -> dict | None:
-    """Calculate a session's status and energy from its stored events."""
+
+def get_session_data(session_id: str):
     session_events = [
         event for event in events.values()
         if event.get("session_id") == session_id
@@ -150,28 +150,26 @@ def get_session_data(session_id: str) -> dict | None:
     )
 
     starts = [
-        event for event in session_events
-        if event["type"] == "session_start"
+        e for e in session_events
+        if e["type"] == "session_start"
     ]
 
     meters = [
-        event for event in session_events
-        if event["type"] == "meter_value"
+        e for e in session_events
+        if e["type"] == "meter_value"
     ]
 
     stops = [
-        event for event in session_events
-        if event["type"] == "session_stop"
+        e for e in session_events
+        if e["type"] == "session_stop"
     ]
-
-    charger_id = session_events[0]["charger_id"]
 
     if not starts:
         return {
             "session_id": session_id,
-            "charger_id": charger_id,
+            "charger_id": session_events[0]["charger_id"],
             "status": "missing_start",
-            "energy_wh": None,
+            "energy_wh": None
         }
 
     start = starts[0]
@@ -180,24 +178,22 @@ def get_session_data(session_id: str) -> dict | None:
 
     if stops:
         stop = stops[0]
-        energy = stop["meter_wh"] - start_reading
-
         return {
             "session_id": session_id,
             "charger_id": start["charger_id"],
             "status": "completed",
-            "energy_wh": energy,
+            "energy_wh": stop["meter_wh"] - start_reading
         }
 
     valid_meters = [
-        meter for meter in meters
-        if parse_timestamp(meter["timestamp"]) >= start_time
+        e for e in meters
+        if parse_timestamp(e["timestamp"]) >= start_time
     ]
 
     if valid_meters:
         latest_meter = max(
             valid_meters,
-            key=lambda event: parse_timestamp(event["timestamp"])
+            key=lambda e: parse_timestamp(e["timestamp"])
         )
         energy = latest_meter["meter_wh"] - start_reading
     else:
@@ -207,10 +203,8 @@ def get_session_data(session_id: str) -> dict | None:
         "session_id": session_id,
         "charger_id": start["charger_id"],
         "status": "in_progress",
-        "energy_wh": energy,
+        "energy_wh": energy
     }
-
-
 @app.post("/events")
 def ingest_event(event: dict):
     if not isinstance(event, dict) or not valid_event(event):
@@ -263,11 +257,12 @@ def session_energy(session_id: str):
         raise HTTPException(status_code=404, detail="Unknown session")
 
     if result["status"] == "missing_start":
-      
-     return JSONResponse(
-        status_code=409,
-        content={"error": "missing_start"}
-    )
+        return JSONResponse(
+            status_code=409,
+            content={"error": "missing_start"}
+        )
+
+    return result
 
 @app.get("/chargers")
 def all_chargers(at: str | None = None):
