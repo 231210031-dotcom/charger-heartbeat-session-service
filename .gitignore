@@ -1,0 +1,15 @@
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+charger_events.json
+*.pdf
